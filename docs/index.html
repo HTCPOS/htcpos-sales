@@ -2043,6 +2043,14 @@ setTimeout(() => window.hideSplash(), 4000);
   </div>
 </div>
 
+<div class="modalBg" id="rfidReportModal" onclick="if(event.target===this)closeModal('rfidReportModal')">
+  <div class="modalSheet">
+    <button class="closeM" onclick="closeModal('rfidReportModal')"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    <h3>تقرير حالة الجهاز</h3>
+    <div id="rfidReportBody" style="margin-top:10px;"></div>
+  </div>
+</div>
+
 <div class="modalBg" id="dailyReconModal" onclick="if(event.target===this)closeModal('dailyReconModal')">
   <div class="modalSheet">
     <button class="closeM" onclick="closeModal('dailyReconModal')"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
@@ -7479,9 +7487,12 @@ function gsSearchCashierInvoice(digits) {
 
 /* ================= حول التطبيق ================= */
 // ⚠️ مع كل تحديث للتطبيق: ارفع APP_VERSION وAPP_BUILD_DATE وأضف إصدارًا جديدًا في أول APP_RELEASES
-const APP_VERSION = '4.27.56';
+const APP_VERSION = '4.27.57';
 const APP_BUILD_DATE = '2026-12-23';
 const APP_RELEASES = [
+  { v: '4.27.57', date: '2026-12-23', items: [
+    'جديد في «جرد RFID»: زر «تقرير حالة الجهاز (هل مضبوط؟)» — يقرأ إعدادات القارئ الفعلية ويعرض فحصًا بعلامات ✓/⚠ (قوة الإرسال، منطقة الاستعلام EPC، Q، الجلسة، الصوت، البطارية) مع حكم عام: مضبوط أو يحتاج ضبطًا. وزر «اضبط الإعداد الأمثل» يضبط القوة ٢٦ + منطقة EPC + Q4 + S0 دفعة واحدة بأمان (مع نسخة احتياطية تلقائية). لا يُغيّر التردد — القارئ يقرأ فعلاً فتردده سليم، وتحديد بايتاته غير مؤكّد في هذا الطراز فتركناه لتفادي أي عطل'
+  ] },
   { v: '4.27.56', date: '2026-12-23', items: [
     'إصلاح جوهري في «تعرّف على نوع الوسم»: كان يرفض القراءة الناجحة لأن طراز CF-H102 يُرجع TagStatus=0xFF حتى عند النجاح. الآن يعتمد النجاح على STATUS=0x00 فقط (كما في الدليل)، فيقرأ TID ويحدّد الشريحة بنجاح. وإن تعذّر TID يفكّ من EPC كبديل. (الاختبار أثبت أن الوسوم الحالية = NXP UCODE 9)'
   ] },
@@ -13843,6 +13854,7 @@ function renderRfidHub() {
       '<button onclick="' + (conn ? 'openRfidFind()' : 'rfidNeedConn()') + '" style="width:100%;margin-bottom:10px;background:' + (conn ? '#0891B2' : '#9CA3AF') + ';color:#fff;border:none;border-radius:14px;padding:16px;font-weight:800;font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;">' + rfIco('compass', 19) + 'ابحث عن وسم مفقود</button>' +
       '<button onclick="' + (conn ? 'openRfidType()' : 'rfidNeedConn()') + '" style="width:100%;margin-bottom:10px;background:' + (conn ? '#0F766E' : '#9CA3AF') + ';color:#fff;border:none;border-radius:14px;padding:16px;font-weight:800;font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;">' + rfIco('target', 19) + 'تعرّف على نوع الوسم</button>' +
       '<button onclick="' + (conn ? 'openRfidSettings()' : 'rfidNeedConn()') + '" style="width:100%;margin-bottom:10px;background:' + (conn ? '#475569' : '#9CA3AF') + ';color:#fff;border:none;border-radius:14px;padding:16px;font-weight:800;font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;">' + rfIco('settings', 19) + 'إعدادات الجهاز</button>' +
+      '<button onclick="' + (conn ? 'openRfidReport()' : 'rfidNeedConn()') + '" style="width:100%;margin-bottom:10px;background:' + (conn ? '#0369A1' : '#9CA3AF') + ';color:#fff;border:none;border-radius:14px;padding:16px;font-weight:800;font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;">' + rfIco('check', 19) + 'تقرير حالة الجهاز (هل مضبوط؟)</button>' +
       '<button onclick="' + (conn ? 'openRfidDiag()' : 'rfidNeedConn()') + '" style="width:100%;background:' + (conn ? 'transparent' : '#9CA3AF') + ';color:' + (conn ? '#475569' : '#fff') + ';border:1px dashed ' + (conn ? '#94A3B8' : '#9CA3AF') + ';border-radius:14px;padding:14px;font-weight:800;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;">' + rfIco('target', 18) + 'شاشة الاختبار والتشخيص</button>' +
       '<div style="margin-top:12px;font-size:11px;font-weight:800;color:var(--textMuted);">السجل:</div>' +
       '<div id="rfidLog" style="margin-top:6px;background:#0f172a;border-radius:10px;padding:8px;font-family:monospace;font-size:10.5px;direction:ltr;text-align:left;min-height:36px;max-height:140px;overflow:auto;line-height:1.6;"></div>';
@@ -14463,6 +14475,71 @@ async function rfidSetBuzz(v) {
   if (!rfidParamBlock) return; await rfidSetByte(rfOff('buzzer'), v & 0xFF); renderParamControls();
 }
 function closeRfidSettings() { closeModal('rfidSetModal'); }
+
+/* ---------- تقرير حالة الجهاز + ضبط الإعداد الأمثل ---------- */
+async function openRfidReport() { if (!bleState.connected) { rfidNeedConn(); return; } openModal('rfidReportModal'); renderRfidReport(); }
+async function renderRfidReport() {
+  const el = document.getElementById('rfidReportBody'); if (!el) return;
+  el.innerHTML = '<div style="text-align:center;color:var(--textMuted);padding:16px;font-size:13px;">جارٍ قراءة حالة الجهاز…</div>';
+  try {
+    const f = await bleCommand(bleFrame([0xCF, 0xFF, 0x00, 0x72, 0x00]), 0x0072);
+    rfidParamBlock = f.slice(6, f.length - 2);
+    let batt = null; try { const bf = await bleCommand(bleFrame([0xCF, 0xFF, 0x00, 0x83, 0x00]), 0x0083); batt = bf[6]; } catch (e) {}
+    const b = rfidParamBlock, o = rfOff('pwr');
+    const pwr = b[o], inq = b[o + 1], q = b[rfOff('q')], sess = b[rfOff('session')], buz = (b[rfOff('buzzer')] || 0) > 0;
+    const okPwr = pwr >= 26, okInq = inq === 1, okBatt = (batt == null) || batt >= 20;
+    const allOk = okPwr && okInq;
+    const ic = function (ok) { return ok ? rfIco('check', 17, '#15803D') : rfIco('alert', 17, '#B45309'); };
+    const row = function (ok, lab, val, note) {
+      return '<div style="display:flex;align-items:flex-start;gap:9px;padding:11px 0;border-bottom:1px solid var(--border);">' +
+        '<span style="flex-shrink:0;margin-top:1px;">' + (ok == null ? rfIco('settings', 16, 'var(--textMuted)') : ic(ok)) + '</span>' +
+        '<div style="flex:1;min-width:0;"><div style="display:flex;justify-content:space-between;gap:8px;"><span style="font-size:13px;font-weight:800;">' + lab + '</span><span style="font-size:13px;font-weight:800;' + (ok === false ? 'color:#B45309;' : '') + '">' + val + '</span></div>' +
+        (note ? '<div style="font-size:11px;color:var(--textMuted);margin-top:3px;line-height:1.6;">' + note + '</div>' : '') + '</div></div>';
+    };
+    let h = '<div style="background:' + (allOk ? '#ECFDF5' : '#FEF3C7') + ';border:1px solid ' + (allOk ? '#A7F3D0' : '#FDE68A') + ';border-radius:14px;padding:14px;margin-bottom:12px;text-align:center;">' +
+        '<div style="font-weight:800;font-size:15px;color:' + (allOk ? '#15803D' : '#92400E') + ';display:flex;align-items:center;justify-content:center;gap:7px;">' + (allOk ? rfIco('check', 18, '#15803D') + 'الجهاز مضبوط للقراءة المثلى' : rfIco('alert', 18, '#92400E') + 'الجهاز يحتاج ضبطًا') + '</div>' +
+      '</div>';
+    h += '<div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:4px 14px 10px;margin-bottom:12px;">';
+    h += row(okPwr, 'قوة الإرسال', pwr + ' dBm', okPwr ? 'الأقصى — أفضل مدى' : 'أقل من الأقصى (٢٦). اضغط «اضبط الإعداد الأمثل» لأطول مدى.');
+    h += row(okInq, 'منطقة الاستعلام', okInq ? 'EPC ✓' : ('رمز ' + inq), okInq ? 'الصحيح للجرد العادي' : 'يجب أن تكون EPC — سيصلحها زر الضبط الأمثل.');
+    h += row(null, 'Q (عدد الوسوم)', String(q), 'مناسب لعدد الوسوم في المجال (٤ افتراضي).');
+    h += row(null, 'الجلسة', 'S' + sess, 'S0 مناسب للقراءة المتكررة القريبة.');
+    h += row(null, 'صوت القارئ', buz ? 'يعمل' : 'صامت', '');
+    h += row(okBatt, 'البطارية', (batt == null ? '—' : batt + '%'), okBatt ? '' : 'منخفضة — اشحن القارئ، البطارية الضعيفة تقلّل المدى.');
+    h += '</div>';
+    h += '<button onclick="rfidApplyOptimal()" style="width:100%;background:#0F766E;color:#fff;border:none;border-radius:14px;padding:15px;font-weight:800;font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;">' + rfIco('settings', 19) + 'اضبط الإعداد الأمثل الآن</button>';
+    h += '<div id="rfidReportMsg" style="margin-top:10px;font-size:12.5px;font-weight:700;text-align:center;"></div>';
+    h += '<div style="background:var(--surface2);border-radius:12px;padding:12px;margin-top:12px;font-size:11.5px;color:var(--textMuted);line-height:1.8;">' +
+        '<b style="color:var(--text);">عن التردد:</b> القارئ يقرأ الوسوم فعلاً، فتردده مضبوط من المصنع لمنطقتك وسليم. ووسم UCODE 9 يعمل على كل النطاقات العالمية. لا يُنصح بتغيير التردد يدويًا (قد يعطّل القارئ). الضبط الأمثل يعدّل القوة والمنطقة فقط — بأمان ومع نسخة احتياطية.' +
+      '</div>';
+    h += '<div style="margin-top:8px;font-family:monospace;font-size:9px;direction:ltr;text-align:left;color:var(--textMuted);word-break:break-all;">RAW(' + b.length + 'B): ' + rfidHex(b) + '</div>';
+    el.innerHTML = h;
+  } catch (e) {
+    el.innerHTML = '<div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:12px;padding:13px;color:#991B1B;font-weight:700;font-size:13px;line-height:1.7;display:flex;gap:8px;">' + rfIco('alert', 18, '#991B1B') + '<span>تعذّر قراءة حالة الجهاز: ' + escapeHtml((e && e.message) || String(e)) + '</span></div>';
+  }
+}
+async function rfidApplyOptimal() {
+  if (!bleState.connected) { rfidNeedConn(); return; }
+  const msg = document.getElementById('rfidReportMsg');
+  const setMsg = function (t, c) { if (msg) { msg.style.color = c || 'var(--textMuted)'; msg.textContent = t; } };
+  setMsg('جارٍ الضبط… لا تغلق', 'var(--textMuted)');
+  try {
+    if (!rfidParamBlock) { const f = await bleCommand(bleFrame([0xCF, 0xFF, 0x00, 0x72, 0x00]), 0x0072); rfidParamBlock = f.slice(6, f.length - 2); }
+    try { await rfidBackup(); } catch (e) {}   // نسخة احتياطية تلقائية قبل أي تغيير (أمان)
+    const o = rfOff('pwr');
+    rfidParamBlock[o] = 26;          // القوة القصوى
+    rfidParamBlock[o + 1] = 0x01;    // منطقة الاستعلام = EPC
+    rfidParamBlock[rfOff('q')] = 4;  // Q
+    rfidParamBlock[rfOff('session')] = 0; // S0
+    await rfidWriteParams();
+    const f2 = await bleCommand(bleFrame([0xCF, 0xFF, 0x00, 0x72, 0x00]), 0x0072);
+    rfidParamBlock = f2.slice(6, f2.length - 2);
+    const okNow = rfidParamBlock[o] === 26 && rfidParamBlock[o + 1] === 1;
+    try { if (navigator.vibrate) navigator.vibrate(40); } catch (e) {}
+    renderRfidReport();
+    if (!okNow) setMsg('طُبّق جزئيًا — راجع التقرير', '#B45309');
+  } catch (e) { setMsg('فشل الضبط: ' + ((e && e.message) || e), '#DC2626'); }
+}
 
 async function closeRfidScan() { rfidActiveStart = null; if (bleState.reading) { try { await bleStopReading(); } catch (e) {} } closeModal('rfidScanModal'); }
 
