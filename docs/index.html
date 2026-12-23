@@ -2035,6 +2035,14 @@ setTimeout(() => window.hideSplash(), 4000);
   </div>
 </div>
 
+<div class="modalBg" id="rfidTypeModal" onclick="if(event.target===this)closeRfidType()">
+  <div class="modalSheet">
+    <button class="closeM" onclick="closeRfidType()"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    <h3>تعرّف على نوع الوسم</h3>
+    <div id="rfidTypeBody" style="margin-top:10px;"></div>
+  </div>
+</div>
+
 <div class="modalBg" id="dailyReconModal" onclick="if(event.target===this)closeModal('dailyReconModal')">
   <div class="modalSheet">
     <button class="closeM" onclick="closeModal('dailyReconModal')"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
@@ -7471,9 +7479,12 @@ function gsSearchCashierInvoice(digits) {
 
 /* ================= حول التطبيق ================= */
 // ⚠️ مع كل تحديث للتطبيق: ارفع APP_VERSION وAPP_BUILD_DATE وأضف إصدارًا جديدًا في أول APP_RELEASES
-const APP_VERSION = '4.27.53';
-const APP_BUILD_DATE = '2026-11-30';
+const APP_VERSION = '4.27.54';
+const APP_BUILD_DATE = '2026-12-23';
 const APP_RELEASES = [
+  { v: '4.27.54', date: '2026-12-23', items: [
+    'جديد في «جرد RFID»: أداة «تعرّف على نوع الوسم» — قرّب وسمًا واحدًا واضغط «اقرأ الوسم»، فيقرأ التطبيق ذاكرة TID من القارئ (أمر RFM_READISO_TAG) ويحدّد الشركة المصنّعة ونوع الشريحة (Impinj Monza / NXP UCODE / Alien Higgs / EM) مع عرض TID و EPC كاملين. الشرائح غير المعروفة تُعرض بقيمتها الخام لإضافتها لاحقًا'
+  ] },
   { v: '4.27.53', date: '2026-11-30', items: [
     'إصلاح: خطأ «inv.type undefined» الذي كان يملأ سجل الأخطاء عند النقر على صف فاتورة لم تعد بياناته متوفرة (بعد تحديث القائمة). الآن تظهر رسالة لطيفة بدل الانهيار، ولا يتأثر فتح الفواتير السليمة'
   ] },
@@ -13824,6 +13835,7 @@ function renderRfidHub() {
       '<button onclick="' + (conn ? 'openRfidLink()' : 'rfidNeedConn()') + '" style="width:100%;margin-bottom:10px;background:' + (conn ? '#2563EB' : '#9CA3AF') + ';color:#fff;border:none;border-radius:14px;padding:16px;font-weight:800;font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;">' + rfIco('link', 19) + 'ربط الوسوم بالأصناف</button>' +
       '<button onclick="' + (conn ? 'openRfidScan()' : 'rfidNeedConn()') + '" style="width:100%;margin-bottom:10px;background:' + (conn ? '#16A34A' : '#9CA3AF') + ';color:#fff;border:none;border-radius:14px;padding:16px;font-weight:800;font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;">' + rfIco('inventory', 19) + 'جرد سريع</button>' +
       '<button onclick="' + (conn ? 'openRfidFind()' : 'rfidNeedConn()') + '" style="width:100%;margin-bottom:10px;background:' + (conn ? '#0891B2' : '#9CA3AF') + ';color:#fff;border:none;border-radius:14px;padding:16px;font-weight:800;font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;">' + rfIco('compass', 19) + 'ابحث عن وسم مفقود</button>' +
+      '<button onclick="' + (conn ? 'openRfidType()' : 'rfidNeedConn()') + '" style="width:100%;margin-bottom:10px;background:' + (conn ? '#0F766E' : '#9CA3AF') + ';color:#fff;border:none;border-radius:14px;padding:16px;font-weight:800;font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;">' + rfIco('target', 19) + 'تعرّف على نوع الوسم</button>' +
       '<button onclick="' + (conn ? 'openRfidSettings()' : 'rfidNeedConn()') + '" style="width:100%;margin-bottom:10px;background:' + (conn ? '#475569' : '#9CA3AF') + ';color:#fff;border:none;border-radius:14px;padding:16px;font-weight:800;font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;">' + rfIco('settings', 19) + 'إعدادات الجهاز</button>' +
       '<button onclick="' + (conn ? 'openRfidDiag()' : 'rfidNeedConn()') + '" style="width:100%;background:' + (conn ? 'transparent' : '#9CA3AF') + ';color:' + (conn ? '#475569' : '#fff') + ';border:1px dashed ' + (conn ? '#94A3B8' : '#9CA3AF') + ';border-radius:14px;padding:14px;font-weight:800;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;">' + rfIco('target', 18) + 'شاشة الاختبار والتشخيص</button>' +
       '<div style="margin-top:12px;font-size:11px;font-weight:800;color:var(--textMuted);">السجل:</div>' +
@@ -14133,6 +14145,87 @@ function bleCommand(bytes, expectCmd) {
     bleRespCb = function (cmd, f) { if (expectCmd == null || cmd === expectCmd) { done = true; clearTimeout(to); bleRespCb = null; resolve(f); } };
     bleWrite(bytes).catch(function (e) { clearTimeout(to); bleRespCb = null; reject(e); });
   });
+}
+/* ---------- تعرّف على نوع الوسم (قراءة TID) ---------- */
+function openRfidType() { if (!bleState.connected) { rfidNeedConn(); return; } openModal('rfidTypeModal'); rfidActiveStart = rfidReadTid; renderRfidTypeHub(); }
+function closeRfidType() { rfidActiveStart = null; closeModal('rfidTypeModal'); }
+function renderRfidTypeHub(inner) {
+  const el = document.getElementById('rfidTypeBody'); if (!el) return;
+  el.innerHTML =
+    '<div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:12px;line-height:1.8;font-size:12.5px;color:var(--textMuted);">' +
+      'قرّب <b style="color:var(--text);">وسمًا واحدًا فقط</b> من القارئ (٥–١٠ سم) ثم اضغط «اقرأ الوسم» (أو زر القارئ). سيقرأ التطبيق ذاكرة TID ويحدّد الشركة المصنّعة ونوع الشريحة.' +
+    '</div>' +
+    '<button id="rfidTypeBtn" onclick="rfidReadTid()" style="width:100%;background:#0F766E;color:#fff;border:none;border-radius:14px;padding:16px;font-weight:800;font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;">' + rfIco('target', 19) + 'اقرأ الوسم</button>' +
+    '<div id="rfidTypeResult" style="margin-top:12px;">' + (inner || '') + '</div>';
+}
+async function rfidReadTid() {
+  const btn = document.getElementById('rfidTypeBtn'); const res = document.getElementById('rfidTypeResult');
+  if (!bleState.connected) { rfidNeedConn(); return; }
+  if (res) res.innerHTML = '<div style="text-align:center;color:var(--textMuted);font-size:13px;padding:12px;">جاري القراءة…</div>';
+  if (btn) { btn.disabled = true; btn.style.opacity = '.6'; }
+  try {
+    if (bleState.reading) { try { await bleStopReading(); } catch (e) {} }
+    // مسح أي قناع اختيار سابق حتى يُقرأ أي وسم قريب (RFM_SETISO_SELECTMASK فارغ)
+    try { await bleCommand(bleFrame([0xCF, 0xFF, 0x00, 0x07, 0x03, 0x00, 0x00, 0x00]), 0x0007); } catch (e) {}
+    // RFM_READISO_TAG: Option=0, AccPwd=0, MemBank=0x02(TID), WordPtr=0, WordCount=4 (٨ بايت)
+    const f = await bleCommand(bleFrame([0xCF, 0xFF, 0x00, 0x03, 0x09, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x04]), 0x0003);
+    const st = f[5], tagSt = f[6];
+    if (st !== 0x00 || tagSt !== 0x00) { if (res) res.innerHTML = rfidTypeErr('لم يُقرأ الوسم. قرّب وسمًا واحدًا فقط من القارئ وأعد المحاولة.'); return; }
+    const epcLen = f[12] || 0;
+    let epc = ''; for (let i = 13; i < 13 + epcLen && i < f.length; i++) epc += f[i].toString(16).padStart(2, '0');
+    const wcIdx = 13 + epcLen; const wc = f[wcIdx] || 0;
+    let tid = ''; for (let i = wcIdx + 1; i < wcIdx + 1 + wc * 2 && i < f.length - 2; i++) tid += f[i].toString(16).padStart(2, '0');
+    tid = tid.toUpperCase(); epc = epc.toUpperCase();
+    if (!tid) { if (res) res.innerHTML = rfidTypeErr('قرأ الوسم لكن ذاكرة TID فارغة أو غير مدعومة في هذا الوسم.'); return; }
+    if (res) res.innerHTML = rfidTypeCard(tidDecode(tid), tid, epc);
+  } catch (e) {
+    if (res) res.innerHTML = rfidTypeErr('تعذّرت القراءة: ' + ((e && e.message) || e) + ' — تأكد أن القارئ متصل ووسم قريب.');
+  } finally {
+    if (btn) { btn.disabled = false; btn.style.opacity = '1'; }
+  }
+}
+function rfidTypeErr(msg) { return '<div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:12px;padding:13px;color:#991B1B;font-weight:700;font-size:13px;line-height:1.7;display:flex;gap:8px;">' + rfIco('alert', 18, '#991B1B') + '<span>' + escapeHtml(msg) + '</span></div>'; }
+function rfidTypeCard(d, tid, epc) {
+  const row = function (lab, val, mono) { return '<div style="display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--border);"><span style="font-size:12.5px;color:var(--textMuted);font-weight:700;flex-shrink:0;">' + lab + '</span><span style="font-size:13px;font-weight:800;' + (mono ? 'font-family:monospace;direction:ltr;text-align:left;word-break:break-all;' : '') + '">' + val + '</span></div>'; };
+  const known = d.vendor && d.vendor !== 'غير معروفة';
+  return '<div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:14px;">' +
+      '<div style="display:flex;align-items:center;gap:9px;margin-bottom:10px;"><span style="width:36px;height:36px;border-radius:50%;background:' + (known ? '#ECFDF5' : '#FEF3C7') + ';color:' + (known ? '#15803D' : '#92400E') + ';display:flex;align-items:center;justify-content:center;flex-shrink:0;">' + rfIco(known ? 'check' : 'alert', 19, known ? '#15803D' : '#92400E') + '</span><div style="font-weight:800;font-size:16px;">' + escapeHtml(d.vendor) + '</div></div>' +
+      row('الشريحة', escapeHtml(d.model)) +
+      row('المعيار', escapeHtml(d.cls)) +
+      row('TID', escapeHtml(tid), true) +
+      (epc ? row('EPC', escapeHtml(epc), true) : '') +
+    '</div>' +
+    (known ? '' : '<div style="margin-top:10px;font-size:11.5px;color:var(--textMuted);line-height:1.7;">هذه الشريحة غير موجودة في جدول التعرّف — انسخ قيمة TID وأرسلها للمطوّر لإضافتها.</div>');
+}
+function tidDecode(hex) {
+  hex = String(hex || '').toUpperCase().replace(/[^0-9A-F]/g, '');
+  const cls = hex.slice(0, 2) === 'E2' ? 'EPCglobal (ISO/IEC 15963)' : ('غير معياري (' + (hex.slice(0, 2) || '—') + ')');
+  const TBL = [
+    ['E2801100', 'Impinj', 'Monza 4D'], ['E280110C', 'Impinj', 'Monza 4E'], ['E2801114', 'Impinj', 'Monza 4i'],
+    ['E2801104', 'Impinj', 'Monza 4U'], ['E2801105', 'Impinj', 'Monza 4QT'], ['E2801130', 'Impinj', 'Monza 5'],
+    ['E2801160', 'Impinj', 'Monza 6 / R6'], ['E2801170', 'Impinj', 'Monza R6-P'], ['E2801191', 'Impinj', 'Monza M730'],
+    ['E2801190', 'Impinj', 'Monza M750'], ['E28011A0', 'Impinj', 'Monza M770'], ['E2C011A2', 'Impinj', 'Monza M775'],
+    ['E28011C0', 'Impinj', 'Monza M780'], ['E28011C1', 'Impinj', 'Monza M781'], ['E28011B0', 'Impinj', 'Monza M830/M850'],
+    ['E200104', 'Impinj', 'Monza 1'], ['E200105', 'Impinj', 'Monza 1a'], ['E200107', 'Impinj', 'Monza 2'],
+    ['E200109', 'Impinj', 'Monza 3'], ['E200106', 'Impinj', 'Monza ID'], ['E200108', 'Impinj', 'Monza ID'],
+    ['E2806810', 'NXP', 'UCODE 7'], ['E2806890', 'NXP', 'UCODE 7'], ['E2806D12', 'NXP', 'UCODE 7xm'], ['E2806F12', 'NXP', 'UCODE 7xm'],
+    ['E2806D92', 'NXP', 'UCODE 7xm+'], ['E2806894', 'NXP', 'UCODE 8'], ['E2806994', 'NXP', 'UCODE 8m'],
+    ['E2806995', 'NXP', 'UCODE 9'], ['E2806915', 'NXP', 'UCODE 9'], ['E2806A16', 'NXP', 'UCODE 9xe'], ['E2806A96', 'NXP', 'UCODE 9xe'],
+    ['E2806817', 'NXP', 'UCODE 9xm'], ['E2806897', 'NXP', 'UCODE 9xm'], ['E2C06B12', 'NXP', 'UCODE DCity'], ['E2C06892', 'NXP', 'UCODE DNA'],
+    ['E2C06C12', 'NXP', 'UCODE DTrack'], ['E2006001', 'NXP', 'UCODE EPC G2'], ['E2006004', 'NXP', 'UCODE G2XL'], ['E2006003', 'NXP', 'UCODE G2XM'],
+    ['E2006805', 'NXP', 'UCODE G2iL'], ['E2006806', 'NXP', 'UCODE G2iL'], ['E2006807', 'NXP', 'UCODE G2iL+'], ['E200680A', 'NXP', 'UCODE G2iM'], ['E200680B', 'NXP', 'UCODE G2iM+'],
+    ['E2003411', 'Alien', 'Higgs 2'], ['E2003412', 'Alien', 'Higgs 3'], ['E2003414', 'Alien', 'Higgs 4'], ['E2803821', 'Alien', 'Higgs 9'], ['E2003811', 'Alien', 'Higgs EC'],
+    ['E200B080', 'EM Micro', 'EM4124'], ['E280B12', 'EM Micro', 'EM4152'], ['E2C0B10', 'EM Micro', 'EM4227'], ['E280B11', 'EM Micro', 'EM4425']
+  ];
+  for (let i = 0; i < TBL.length; i++) { if (hex.indexOf(TBL[i][0]) === 0) return { vendor: TBL[i][1], model: TBL[i][2], cls: cls }; }
+  const FAM = [
+    [['E28011', 'E2C011', 'E20010'], 'Impinj', 'Monza (موديل غير محدد)'],
+    [['E28068', 'E28069', 'E2806A', 'E2806B', 'E2806C', 'E2806D', 'E2806F', 'E2C068', 'E2C06B', 'E2C06C', 'E20060', 'E20068'], 'NXP', 'UCODE (موديل غير محدد)'],
+    [['E20034', 'E20038', 'E28038'], 'Alien', 'Higgs (موديل غير محدد)'],
+    [['E200B0', 'E280B1', 'E2C0B1'], 'EM Micro', '(موديل غير محدد)']
+  ];
+  for (let i = 0; i < FAM.length; i++) { for (let j = 0; j < FAM[i][0].length; j++) { if (hex.indexOf(FAM[i][0][j]) === 0) return { vendor: FAM[i][1], model: FAM[i][2], cls: cls }; } }
+  return { vendor: 'غير معروفة', model: 'غير معروف', cls: cls };
 }
 function openRfidSettings() { if (!bleState.connected) { rfidNeedConn(); return; } openModal('rfidSetModal'); renderRfidSettings(); }
 function renderRfidSettings() {
