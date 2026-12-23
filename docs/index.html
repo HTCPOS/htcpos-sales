@@ -7479,9 +7479,15 @@ function gsSearchCashierInvoice(digits) {
 
 /* ================= حول التطبيق ================= */
 // ⚠️ مع كل تحديث للتطبيق: ارفع APP_VERSION وAPP_BUILD_DATE وأضف إصدارًا جديدًا في أول APP_RELEASES
-const APP_VERSION = '4.27.54';
+const APP_VERSION = '4.27.56';
 const APP_BUILD_DATE = '2026-12-23';
 const APP_RELEASES = [
+  { v: '4.27.56', date: '2026-12-23', items: [
+    'إصلاح جوهري في «تعرّف على نوع الوسم»: كان يرفض القراءة الناجحة لأن طراز CF-H102 يُرجع TagStatus=0xFF حتى عند النجاح. الآن يعتمد النجاح على STATUS=0x00 فقط (كما في الدليل)، فيقرأ TID ويحدّد الشريحة بنجاح. وإن تعذّر TID يفكّ من EPC كبديل. (الاختبار أثبت أن الوسوم الحالية = NXP UCODE 9)'
+  ] },
+  { v: '4.27.55', date: '2026-12-23', items: [
+    'أداة «تعرّف على نوع الوسم»: عند فشل القراءة تعرض الآن السبب الدقيق بدل رسالة عامة — رمز STATUS و TagStatus من دليل القارئ مع شرحه بالعربية (لا وسم 0x12 / مهلة رد 0x14 / طاقة غير كافية 0x84 / الأمر مرفوض 0x01…) والرد الخام وعدد المحاولات. كما تعيد المحاولة تلقائيًا حتى ١٥ مرة خلال ٦ ثوانٍ لأن القراءة المفردة قد تخطئ الوسم الحدّي'
+  ] },
   { v: '4.27.54', date: '2026-12-23', items: [
     'جديد في «جرد RFID»: أداة «تعرّف على نوع الوسم» — قرّب وسمًا واحدًا واضغط «اقرأ الوسم»، فيقرأ التطبيق ذاكرة TID من القارئ (أمر RFM_READISO_TAG) ويحدّد الشركة المصنّعة ونوع الشريحة (Impinj Monza / NXP UCODE / Alien Higgs / EM) مع عرض TID و EPC كاملين. الشرائح غير المعروفة تُعرض بقيمتها الخام لإضافتها لاحقًا'
   ] },
@@ -14176,13 +14182,16 @@ async function rfidReadTid() {
       responded = true;
       lastRaw = f.map(function (x) { return x.toString(16).padStart(2, '0'); }).join('').toUpperCase();
       const st = f[5], tagSt = f[6]; lastSt = st; lastTag = tagSt;
-      if (st === 0x00 && tagSt === 0x00) {
+      // النجاح = STATUS 0x00 فقط. طراز CF-H102 يضع TagStatus=0xFF حتى عند النجاح، فلا نشترطه.
+      if (st === 0x00) {
         const epcLen = f[12] || 0;
-        let epc = ''; for (let i = 13; i < 13 + epcLen && i < f.length; i++) epc += f[i].toString(16).padStart(2, '0');
+        let epc = ''; for (let i = 13; i < 13 + epcLen && i < f.length - 2; i++) epc += f[i].toString(16).padStart(2, '0');
         const wcIdx = 13 + epcLen; const wc = f[wcIdx] || 0;
         let tid = ''; for (let i = wcIdx + 1; i < wcIdx + 1 + wc * 2 && i < f.length - 2; i++) tid += f[i].toString(16).padStart(2, '0');
         tid = tid.toUpperCase(); epc = epc.toUpperCase();
-        if (tid) { if (res) res.innerHTML = rfidTypeCard(tidDecode(tid), tid, epc); return; }
+        // نفكّ من TID إن كان صالحًا (يبدأ E2)، وإلا من EPC (الوسوم الفارغة تخزّن قيمة مطابقة للـTID في EPC)
+        const idDec = (tid.indexOf('E2') === 0) ? tid : ((epc.indexOf('E2') === 0) ? epc : (tid || epc));
+        if (idDec) { if (res) res.innerHTML = rfidTypeCard(tidDecode(idDec), tid || '(غير متوفر)', epc); return; }
       }
       await new Promise(function (r) { setTimeout(r, 70); });
     }
