@@ -13915,12 +13915,16 @@ function rfidDelTagRefresh(epc) { try { db.ref('data/rfidTags/' + epc).remove();
 
 /* ---------- ربط الوسوم ---------- */
 let rfidLinkItem = null, rfidLinkSession = {}, rfidLinkAllTags = {};
+let rfidLinkScannerInstance = null, rfidLinkLastScanId = null, rfidLinkLastScanTime = 0;
 function openRfidLink() { if (!bleState.connected) { rfidNeedConn(); return; } rfidLinkItem = null; rfidLinkSession = {}; openModal('rfidLinkModal'); renderRfidLinkPick(); }
 function renderRfidLinkPick() {
   rfidActiveStart = null; // لا صنف مُختار بعد
   const el = document.getElementById('rfidLinkBody');
   el.innerHTML = '<div style="font-size:13px;color:var(--textMuted);font-weight:700;margin-bottom:8px;">اختر الصنف الذي تريد ربط وسومه:</div>' +
     '<input id="rfidLinkSearch" type="text" placeholder="ابحث بالاسم أو الباركود..." autocomplete="off" oninput="renderRfidLinkResults()" style="width:100%;box-sizing:border-box;border:1.5px solid var(--border);border-radius:12px;padding:12px;font-size:16px;font-weight:700;background:var(--surface);color:var(--text);">' +
+    '<button id="rfidLinkStartCam" onclick="startRfidLinkCameraScan()" style="width:100%;margin-top:10px;background:#16A34A;color:#fff;border:none;border-radius:12px;padding:13px;font-weight:800;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>مسح باركود المنتج</button>' +
+    '<div id="rfidLinkReaderView" style="display:none;width:100%;max-width:340px;margin:10px auto 0;border-radius:12px;overflow:hidden;"></div>' +
+    '<div id="rfidLinkScanStatus" style="text-align:center;font-size:12px;color:var(--textMuted);margin-top:8px;"></div>' +
     '<div id="rfidLinkResults" style="margin-top:8px;"></div>';
   setTimeout(function () { const i = document.getElementById('rfidLinkSearch'); if (i) i.focus(); }, 200);
 }
