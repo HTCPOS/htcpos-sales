@@ -7487,9 +7487,23 @@ function gsSearchCashierInvoice(digits) {
 
 /* ================= حول التطبيق ================= */
 // ⚠️ مع كل تحديث للتطبيق: ارفع APP_VERSION وAPP_BUILD_DATE وأضف إصدارًا جديدًا في أول APP_RELEASES
-const APP_VERSION = '4.27.59';
+const APP_VERSION = '4.27.62';
 const APP_BUILD_DATE = '2026-12-24';
 const APP_RELEASES = [
+  { v: '4.27.62', date: '2026-12-24', items: [
+    'أثناء الجرد: مؤشر لون لكل صنف حسب قوة إشارته (أخضر قوية / أصفر متوسطة / أحمر ضعيفة) مع عرض dBm — تعرف فورًا أي صنف إشارته ضعيفة',
+    'أثناء الجرد الكامل: شريط تقدّم حي «تم العثور على X من Y صنف» لتعرف متى غطّيت المحل',
+    'سجل الجرود: كل جرد تحفظه يُخزَّن بتاريخه وملخّصه (مطابق/ناقص/زائد)، مع شاشة «سجل الجرود» لعرض أي جرد سابق أو حذفه',
+    'كشف الوسوم المكرّرة عند الربط: لو حاولت ربط وسم مربوط بصنف آخر، ينبّهك بالاسم ولا يستبدله إلا بزر «انقله هنا» — يمنع أخطاء العدّ',
+    'تصدير تقرير الجرد (CSV) للنسخ/المشاركة ليُفتح في Excel'
+  ] },
+  { v: '4.27.61', date: '2026-12-24', items: [
+    'الجرد لم يعد يتوقف عند نوم الشاشة: يُفعَّل «قفل الإيقاظ» تلقائيًا أثناء الجرد/البحث لمنع الشاشة من النوم، ويُعاد تفعيله عند رجوعك للشاشة (المدعوم في WebView الحديث)',
+    'نتائج الجرد لم تعد تُمسح عند الرجوع: تبقى محفوظة مؤقتًا وتُستأنف تلقائيًا عند إعادة فتح الجرد، مع أزرار «حفظ الجرد» (يخزّنه) و«إلغاء» (يتجاهله) و«جرد جديد»'
+  ] },
+  { v: '4.27.60', date: '2026-12-24', items: [
+    'جديد في تقرير الجرد: زر «مراجعة النواقص (مسح سريع)» — بدل إعادة جرد المحل كامل، يعمل مسحًا مركّزًا على الوسوم الناقصة فقط؛ كل وسم ناقص يُلتقط يصدر صوتًا ويُحتسب فورًا، مع عدّاد حي «مُسترجَع X/Y» وقائمة لكل صنف، ثم يحدّث التقرير تلقائيًا عند الإنهاء'
+  ] },
   { v: '4.27.59', date: '2026-12-24', items: [
     'إصلاح جذري لضعف الجرد: كان بدء الجرد يفرض (قوة ٢٦ · Q4) في كل مرة ويمسح أي إعداد تختاره — لهذا لم يكن لـ Q0 أي أثر. الآن الجرد يحترم «وضع الجرد» الذي تختاره من تقرير الحالة ويُطبّقه تلقائيًا',
     'أوضاع جرد جديدة (تتحكم بالقوة و Q معًا، مع EPC و S0): «دقة قصوى + مدى (٢٦·Q0)» الافتراضي، و«لصق قريب — نفس إعداد الربط الناجح (٥·Q0)» وهو الأضمن للأصناف الصعبة القريبة، و«رفّ كامل (٢٦·Q2)». الاختيار يُحفظ ويُطبّق على كل جرد',
@@ -13759,6 +13773,7 @@ let bleKeepTimer = null;
 function bleClearKeepAlive() { if (bleKeepTimer) { clearInterval(bleKeepTimer); bleKeepTimer = null; } }
 async function bleStartReading(cb, keepAlive) {
   rfidOnTag = cb; bleState.buf = []; bleState.reading = true; bleState.lastRx = Date.now();
+  rfidAcquireWake();  // امنع نوم الشاشة أثناء القراءة حتى لا يتوقف الالتقاط
   await bleWrite(BLE_CMD_START);
   bleClearKeepAlive();
   // إبقاء القراءة متواصلة في الجرد والبحث فقط: لو الجهاز توقّف (ما وصلت إطارات ~0.5ث) نعيد أمر البدء فورًا حتى يوقفها المستخدم
@@ -13769,7 +13784,19 @@ async function bleStartReading(cb, keepAlive) {
     }, 150);
   }
 }
-async function bleStopReading() { bleClearKeepAlive(); bleState.reading = false; try { await bleWrite(BLE_CMD_STOP); } catch (e) {} rfidOnTag = null; }
+async function bleStopReading() { bleClearKeepAlive(); bleState.reading = false; rfidReleaseWake(); try { await bleWrite(BLE_CMD_STOP); } catch (e) {} rfidOnTag = null; }
+// قفل الإيقاظ: يمنع الشاشة من النوم أثناء الجرد/البحث (المدعوم في WebView الحديث)؛ يُعاد تفعيله عند رجوع الشاشة
+let bleWakeLock = null;
+async function rfidAcquireWake() {
+  try {
+    if (navigator.wakeLock && !bleWakeLock) {
+      bleWakeLock = await navigator.wakeLock.request('screen');
+      if (bleWakeLock && bleWakeLock.addEventListener) bleWakeLock.addEventListener('release', function () { bleWakeLock = null; });
+    }
+  } catch (e) { bleWakeLock = null; }
+}
+async function rfidReleaseWake() { try { if (bleWakeLock) await bleWakeLock.release(); } catch (e) {} bleWakeLock = null; }
+document.addEventListener('visibilitychange', function () { try { if (document.visibilityState === 'visible' && bleState && bleState.reading) rfidAcquireWake(); } catch (e) {} });
 // ===== عدّادات التشخيص (شاشة الاختبار) =====
 let bleDiag = { on: false };
 function bleDiagReset() { bleDiag = { on: true, bytes: 0, frames: 0, tagFrames: 0, nonTag: 0, rejected: 0, rssiMin: null, rssiMax: null, rssiSum: 0, uniq: {}, restarts: 0, recent: [], startAt: Date.now() }; }
@@ -13887,7 +13914,7 @@ function rfidViewTags() {
 function rfidDelTagRefresh(epc) { try { db.ref('data/rfidTags/' + epc).remove(); } catch (e) {} setTimeout(rfidViewTags, 250); }
 
 /* ---------- ربط الوسوم ---------- */
-let rfidLinkItem = null, rfidLinkSession = {};
+let rfidLinkItem = null, rfidLinkSession = {}, rfidLinkAllTags = {};
 function openRfidLink() { if (!bleState.connected) { rfidNeedConn(); return; } rfidLinkItem = null; rfidLinkSession = {}; openModal('rfidLinkModal'); renderRfidLinkPick(); }
 function renderRfidLinkPick() {
   rfidActiveStart = null; // لا صنف مُختار بعد
@@ -13911,7 +13938,7 @@ function renderRfidLinkScan() {
   rfidActiveStart = function () { if (!bleState.reading) rfidLinkStart(); };
   const it = rfidLinkItem; const el = document.getElementById('rfidLinkBody'); el.innerHTML = skeletonHtml();
   liveOnce('data/rfidTags').then(function (s) {
-    const all = s.val() || {}; const existing = Object.keys(all).filter(function (e) { return all[e] && String(all[e].itemId) === String(it.id); });
+    const all = s.val() || {}; rfidLinkAllTags = all; const existing = Object.keys(all).filter(function (e) { return all[e] && String(all[e].itemId) === String(it.id); });
     rfidLinkSession = {}; existing.forEach(function (e) { rfidLinkSession[e] = { epc: e, existing: true }; });
     el.innerHTML = '<button onclick="renderRfidLinkPick()" style="background:none;border:none;color:#2563EB;font-weight:800;font-size:13px;cursor:pointer;padding:0 0 10px;">‹ تغيير الصنف</button>' +
       '<div style="background:rgba(37,99,235,.08);border-radius:14px;padding:14px;margin-bottom:12px;"><div style="font-weight:800;font-size:16px;">' + escapeHtml(it.name || '') + '</div>' +
@@ -13931,8 +13958,25 @@ async function rfidLinkStart() { try { await rfidApplyModeSilent('link'); await 
 async function rfidLinkStop() { try { await bleStopReading(); } catch (e) {} renderRfidLinkCtl(); }
 function onRfidLinkTag(epc) {
   if (!rfidLinkItem || rfidLinkSession[epc]) return;
+  const other = rfidLinkAllTags[epc];
+  if (other && other.itemId != null && String(other.itemId) !== String(rfidLinkItem.id)) {
+    // الوسم مربوط بصنف آخر — لا تستبدله تلقائيًا، نبّه المستخدم (كشف تكرار/استنساخ)
+    rfidLinkSession[epc] = { epc: epc, conflict: true, otherName: other.name || ('صنف #' + other.itemId) };
+    try { if (navigator.vibrate) navigator.vibrate([30, 40, 30]); } catch (e) {}
+    renderRfidLinkList();
+    return;
+  }
   rfidLinkSession[epc] = { epc: epc, isNew: true };
   try { db.ref('data/rfidTags/' + epc).set({ itemId: rfidLinkItem.id, barcode: rfidLinkItem.barcode || '', name: rfidLinkItem.name || '', at: new Date().toISOString() }); } catch (e) {}
+  rfidLinkAllTags[epc] = { itemId: rfidLinkItem.id, name: rfidLinkItem.name || '' };
+  try { if (navigator.vibrate) navigator.vibrate(40); } catch (e) {}
+  renderRfidLinkList();
+}
+function rfidForceLink(epc) {
+  if (!rfidLinkItem) return;
+  try { db.ref('data/rfidTags/' + epc).set({ itemId: rfidLinkItem.id, barcode: rfidLinkItem.barcode || '', name: rfidLinkItem.name || '', at: new Date().toISOString() }); } catch (e) {}
+  rfidLinkAllTags[epc] = { itemId: rfidLinkItem.id, name: rfidLinkItem.name || '' };
+  rfidLinkSession[epc] = { epc: epc, isNew: true };
   try { if (navigator.vibrate) navigator.vibrate(40); } catch (e) {}
   renderRfidLinkList();
 }
@@ -13940,14 +13984,95 @@ function renderRfidLinkList() {
   const el = document.getElementById('rfidLinkList'); if (!el) return;
   const keys = Object.keys(rfidLinkSession); const cnt = document.getElementById('rfidLinkCount'); if (cnt) cnt.textContent = keys.length;
   if (!keys.length) { el.innerHTML = '<div style="text-align:center;color:var(--textMuted);font-size:12.5px;padding:10px;">ابدأ القراءة وقرّب الوسوم</div>'; return; }
-  el.innerHTML = keys.map(function (epc) { const t = rfidLinkSession[epc]; return '<div class="searchResultRow"><div style="flex:1;min-width:0;"><div class="n" style="font-family:monospace;font-size:11px;direction:ltr;text-align:left;">' + escapeHtml(epc) + '</div></div>' + (t.isNew ? '<span style="color:#16A34A;font-weight:800;font-size:12px;display:inline-flex;align-items:center;gap:3px;">' + rfIco('check', 13, '#16A34A') + 'جديد</span>' : '<span style="color:var(--textMuted);font-weight:700;font-size:12px;">مربوط</span>') + '<button onclick="unlinkRfidTag(\'' + epc + '\')" style="margin-inline-start:8px;background:#FEE2E2;color:#DC2626;border:none;border-radius:8px;padding:6px 9px;font-size:11px;font-weight:700;cursor:pointer;">حذف</button></div>'; }).join('');
+  el.innerHTML = keys.map(function (epc) {
+    const t = rfidLinkSession[epc];
+    if (t.conflict) {
+      return '<div class="searchResultRow" style="background:#FEF2F2;border:1px solid #FECACA;"><div style="flex:1;min-width:0;"><div class="n" style="font-family:monospace;font-size:11px;direction:ltr;text-align:left;">' + escapeHtml(epc) + '</div><div class="p" style="color:#DC2626;font-weight:700;">⚠ مربوط بصنف آخر: ' + escapeHtml(t.otherName) + '</div></div>' +
+        '<button onclick="rfidForceLink(\'' + epc + '\')" style="margin-inline-start:6px;background:#DC2626;color:#fff;border:none;border-radius:8px;padding:6px 9px;font-size:11px;font-weight:800;cursor:pointer;">انقله هنا</button>' +
+        '<button onclick="unlinkRfidTag(\'' + epc + '\')" style="margin-inline-start:6px;background:var(--surface2);color:var(--textMuted);border:none;border-radius:8px;padding:6px 9px;font-size:11px;font-weight:700;cursor:pointer;">تجاهل</button></div>';
+    }
+    return '<div class="searchResultRow"><div style="flex:1;min-width:0;"><div class="n" style="font-family:monospace;font-size:11px;direction:ltr;text-align:left;">' + escapeHtml(epc) + '</div></div>' + (t.isNew ? '<span style="color:#16A34A;font-weight:800;font-size:12px;display:inline-flex;align-items:center;gap:3px;">' + rfIco('check', 13, '#16A34A') + 'جديد</span>' : '<span style="color:var(--textMuted);font-weight:700;font-size:12px;">مربوط</span>') + '<button onclick="unlinkRfidTag(\'' + epc + '\')" style="margin-inline-start:8px;background:#FEE2E2;color:#DC2626;border:none;border-radius:8px;padding:6px 9px;font-size:11px;font-weight:700;cursor:pointer;">حذف</button></div>';
+  }).join('');
 }
 function unlinkRfidTag(epc) { delete rfidLinkSession[epc]; try { db.ref('data/rfidTags/' + epc).remove(); } catch (e) {} renderRfidLinkList(); }
 async function closeRfidLink() { rfidActiveStart = null; if (bleState.reading) { try { await bleStopReading(); } catch (e) {} } closeModal('rfidLinkModal'); }
 
 /* ---------- الجرد السريع ---------- */
 let rfidScanMode = 'full', rfidScanItem = null, rfidScanFound = {}, rfidScanTagged = [], rfidScanCounts = {};
-function openRfidScan() { if (!bleState.connected) { rfidNeedConn(); return; } rfidScanMode = 'full'; rfidScanItem = null; rfidScanFound = {}; openModal('rfidScanModal'); renderRfidScanSetup(); }
+let rfidScanTagsMap = {}, rfidScanRssi = {}, rfidScanLiveTimer = null, rfidScanExpectedItems = 0, rfidLastReportRows = [], rfidLastReportMeta = {};
+function rssiColorScan(rssi) { const d = rssi / 10; return d >= -65 ? '#16A34A' : (d >= -72 ? '#F59E0B' : '#DC2626'); }
+function openRfidScan() {
+  if (!bleState.connected) { rfidNeedConn(); return; }
+  openModal('rfidScanModal');
+  // لو فيه جرد سابق غير محفوظ، لا تمسحه — اعرضه ليقرّر المستخدم (حفظ/إلغاء/جرد جديد)
+  if (Object.keys(rfidScanFound || {}).length) { finishRfidScan(); }
+  else { rfidScanMode = 'full'; rfidScanItem = null; rfidScanFound = {}; renderRfidScanSetup(); }
+}
+function rfidNewScan() { rfidScanFound = {}; rfidScanMode = 'full'; rfidScanItem = null; renderRfidScanSetup(); }
+async function rfidSaveScan(btn) {
+  try {
+    const rows = rfidLastReportRows || [];
+    const okN = rows.filter(function (r) { return r.found === r.stock; }).length;
+    const missN = rows.filter(function (r) { return r.found < r.stock; }).length;
+    const extraN = rows.filter(function (r) { return r.found > r.stock; }).length;
+    const snap = { at: new Date().toISOString(), mode: rfidScanMode || 'full', itemId: (rfidScanItem && rfidScanItem.id) || null, itemName: (rfidScanItem && rfidScanItem.name) || '', found: rfidScanFound || {}, count: Object.keys(rfidScanFound || {}).length, okN: okN, missN: missN, extraN: extraN };
+    await db.ref('data/rfidScans/last').set(snap);
+    try { await db.ref('data/rfidScans/history').push(snap); } catch (e) {}
+    try { if (navigator.vibrate) navigator.vibrate(40); } catch (e) {}
+    try { showQuickToast('تم حفظ الجرد في السجل ✓', true); } catch (e) {}
+    if (btn) { btn.textContent = '\u2713 محفوظ'; btn.disabled = true; btn.style.opacity = '.7'; }
+    try { logActivity('حفظ جرد RFID', 'وسوم: ' + (Object.keys(rfidScanFound || {}).length) + ' · مطابق ' + okN + ' · ناقص ' + missN + ' · زائد ' + extraN); } catch (e) {}
+  } catch (e) { try { showQuickToast('تعذّر الحفظ: ' + (e && e.message || e)); } catch (_) {} }
+}
+function rfidExportScan() {
+  const rows = rfidLastReportRows || [];
+  if (!rows.length) { try { showQuickToast('لا يوجد تقرير للتصدير'); } catch (e) {} return; }
+  let csv = '\uFEFF' + 'الصنف,المخزون,الموجود,الفرق,الحالة\n';
+  rows.forEach(function (r) {
+    const nm = '"' + String(r.name || '').replace(/"/g, '\u201d') + '"';
+    const st = '"' + String(r.status || '').replace(/[\u2713]/g, '').trim() + '"';
+    csv += nm + ',' + r.stock + ',' + r.found + ',' + (r.found - r.stock) + ',' + st + '\n';
+  });
+  const d = new Date();
+  csv += '\n"التاريخ","' + d.toLocaleString('ar') + '"\n"إجمالي الوسوم المقروءة","' + (rfidLastReportMeta.totalRead || 0) + '"\n';
+  try { copyTextToClipboard(csv, 'نُسخ تقرير الجرد (CSV) — الصقه في Excel'); } catch (e) { try { showQuickToast('تعذّر النسخ'); } catch (_) {} }
+  try { if (navigator.share) navigator.share({ title: 'تقرير جرد RFID', text: csv }).catch(function () {}); } catch (e) {}
+}
+function openRfidHistory() {
+  const el = document.getElementById('rfidScanBody'); if (!el) return;
+  el.innerHTML = skeletonHtml();
+  db.ref('data/rfidScans/history').limitToLast(50).once('value').then(function (s) {
+    const h0 = s.val() || {}; const keys = Object.keys(h0).sort(function (a, b) { return (h0[b].at || '').localeCompare(h0[a].at || ''); });
+    let h = '<button onclick="renderRfidScanSetup()" style="background:none;border:none;color:#2563EB;font-weight:800;font-size:13px;cursor:pointer;padding:0 0 10px;">‹ رجوع</button>' +
+      '<div style="font-weight:800;font-size:15px;margin-bottom:10px;">سجل الجرود (' + keys.length + ')</div>';
+    if (!keys.length) h += '<div class="emptyMsg">لا يوجد جرود محفوظة بعد — احفظ جردًا من زر «حفظ الجرد».</div>';
+    else h += keys.map(function (k) {
+      const e = h0[k]; const dt = e.at ? new Date(e.at).toLocaleString('ar') : '—';
+      const label = e.mode === 'item' ? ('صنف: ' + escapeHtml(e.itemName || '')) : 'جرد كامل';
+      return '<div class="searchResultRow" onclick="rfidViewHistoryItem(\'' + k + '\')" style="cursor:pointer;"><div style="flex:1;min-width:0;"><div class="n">' + label + '</div><div class="p">' + dt + ' · وسوم ' + (e.count || 0) + ' · <span style="color:#16A34A;">مطابق ' + (e.okN || 0) + '</span> · <span style="color:#DC2626;">ناقص ' + (e.missN || 0) + '</span></div></div>' +
+        '<button onclick="event.stopPropagation();rfidDeleteHistory(\'' + k + '\')" style="margin-inline-start:8px;background:#FEE2E2;color:#DC2626;border:none;border-radius:8px;padding:6px 9px;font-size:11px;font-weight:700;cursor:pointer;">حذف</button></div>';
+    }).join('');
+    el.innerHTML = h;
+  }).catch(function () { el.innerHTML = '<div class="emptyMsg">تعذّر تحميل السجل</div>'; });
+}
+function rfidViewHistoryItem(key) {
+  db.ref('data/rfidScans/history/' + key).once('value').then(function (s) {
+    const e = s.val(); if (!e) { try { showQuickToast('غير موجود'); } catch (x) {} return; }
+    rfidScanFound = e.found || {}; rfidScanMode = e.mode || 'full';
+    rfidScanItem = (e.mode === 'item' && e.itemId != null) ? (latestItems['i' + e.itemId] || { id: e.itemId, name: e.itemName || '' }) : null;
+    finishRfidScan();
+  }).catch(function () { try { showQuickToast('تعذّر العرض'); } catch (x) {} });
+}
+async function rfidDeleteHistory(key) {
+  if (!await uiConfirm('حذف هذا الجرد من السجل؟', { okText: 'حذف' })) return;
+  try { await db.ref('data/rfidScans/history/' + key).remove(); } catch (e) {}
+  openRfidHistory();
+}
+async function rfidCancelScan() {
+  if (!await uiConfirm('إلغاء الجرد الحالي وتجاهل نتائجه؟', { okText: 'إلغاء الجرد' })) return;
+  rfidScanFound = {}; rfidScanMode = 'full'; rfidScanItem = null; renderRfidScanSetup();
+  try { showQuickToast('أُلغي الجرد'); } catch (e) {}
+}
 function renderRfidScanSetup() {
   rfidActiveStart = function () { if (!bleState.reading) startRfidScanFull(); };
   const el = document.getElementById('rfidScanBody'); el.innerHTML = skeletonHtml();
@@ -13959,6 +14084,7 @@ function renderRfidScanSetup() {
       '<div style="text-align:center;color:var(--textMuted);font-size:12px;margin:4px 0 10px;">— أو جرد صنف معيّن —</div>';
     if (!rfidScanTagged.length) h += '<div class="emptyMsg">لا يوجد أصناف مربوطة بعد — اربط من «ربط الوسوم».</div>';
     else h += '<input id="rfidScanSearch" type="text" placeholder="ابحث عن صنف..." autocomplete="off" oninput="renderRfidScanResults()" style="width:100%;box-sizing:border-box;border:1.5px solid var(--border);border-radius:12px;padding:12px;font-size:16px;font-weight:700;background:var(--surface);color:var(--text);"><div id="rfidScanResults" style="margin-top:8px;"></div>';
+    h += '<button onclick="openRfidHistory()" style="width:100%;margin-top:14px;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:12px;padding:12px;font-weight:800;font-size:13.5px;cursor:pointer;">سجل الجرود السابقة</button>';
     el.innerHTML = h; if (rfidScanTagged.length) renderRfidScanResults();
   });
 }
@@ -13972,14 +14098,60 @@ function renderRfidScanResults() {
 function startRfidScanFull() { rfidScanMode = 'full'; rfidScanItem = null; beginRfidScan(); }
 function startRfidScanItem(id) { rfidScanItem = latestItems['i' + id]; rfidScanMode = 'item'; beginRfidScan(); }
 async function beginRfidScan() {
-  rfidScanFound = {}; const el = document.getElementById('rfidScanBody');
-  el.innerHTML = '<div style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:14px;padding:18px;text-align:center;margin-bottom:12px;"><div style="font-weight:800;color:#15803D;font-size:15px;display:flex;align-items:center;justify-content:center;gap:6px;">' + rfIco('radar', 18, '#15803D') + 'جاري الجرد' + (rfidScanMode === 'item' && rfidScanItem ? ' — ' + escapeHtml(rfidScanItem.name) : ' (كامل المحل)') + '</div><div style="font-size:12px;color:#166534;margin-top:4px;">تجوّل في المتجر ودَع القارئ يلتقط الوسوم</div><div style="font-size:40px;font-weight:800;color:#16A34A;margin-top:10px;" id="rfidScanCount">0</div><div style="font-size:11px;color:#166534;">وسم مقروء</div></div>' +
-    '<button onclick="finishRfidScan()" style="width:100%;background:#DC2626;color:#fff;border:none;border-radius:14px;padding:16px;font-weight:800;font-size:15px;cursor:pointer;">إنهاء الجرد وعرض التقرير</button>';
+  rfidScanFound = {}; rfidScanRssi = {}; if (rfidScanLiveTimer) { clearTimeout(rfidScanLiveTimer); rfidScanLiveTimer = null; }
+  const el = document.getElementById('rfidScanBody');
+  // حمّل خريطة الوسوم لرسم التقدّم (X/Y) والإشارة الحيّة
+  try { const s = await liveOnce('data/rfidTags'); rfidScanTagsMap = s.val() || {}; } catch (e) { rfidScanTagsMap = {}; }
+  const expItems = {}; Object.keys(rfidScanTagsMap).forEach(function (epc) { const t = rfidScanTagsMap[epc]; if (t && t.itemId != null) expItems[t.itemId] = 1; });
+  rfidScanExpectedItems = Object.keys(expItems).length;
+  el.innerHTML = '<div style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:14px;padding:18px;text-align:center;margin-bottom:12px;"><div style="font-weight:800;color:#15803D;font-size:15px;display:flex;align-items:center;justify-content:center;gap:6px;">' + rfIco('radar', 18, '#15803D') + 'جاري الجرد' + (rfidScanMode === 'item' && rfidScanItem ? ' — ' + escapeHtml(rfidScanItem.name) : ' (كامل المحل)') + '</div><div style="font-size:12px;color:#166534;margin-top:4px;">تجوّل في المتجر ودَع القارئ يلتقط الوسوم</div><div style="font-size:40px;font-weight:800;color:#16A34A;margin-top:10px;" id="rfidScanCount">0</div><div style="font-size:11px;color:#166534;">وسم مقروء</div><div id="rfidScanProg" style="font-size:13px;color:#15803D;font-weight:800;margin-top:8px;"></div></div>' +
+    '<button onclick="finishRfidScan()" style="width:100%;background:#DC2626;color:#fff;border:none;border-radius:14px;padding:16px;font-weight:800;font-size:15px;cursor:pointer;">إنهاء الجرد وعرض التقرير</button>' +
+    '<div style="display:flex;align-items:center;justify-content:center;gap:14px;margin:14px 0 4px;font-size:11px;color:var(--textMuted);">' +
+      '<span style="display:inline-flex;align-items:center;gap:4px;"><i style="width:10px;height:10px;border-radius:50%;background:#16A34A;display:inline-block;"></i>قوية</span>' +
+      '<span style="display:inline-flex;align-items:center;gap:4px;"><i style="width:10px;height:10px;border-radius:50%;background:#F59E0B;display:inline-block;"></i>متوسطة</span>' +
+      '<span style="display:inline-flex;align-items:center;gap:4px;"><i style="width:10px;height:10px;border-radius:50%;background:#DC2626;display:inline-block;"></i>ضعيفة</span>' +
+    '</div>' +
+    '<div id="rfidScanLive"></div>';
+  updateScanProgress();
   try { await rfidApplyProfileSilent(); await bleStartReading(onRfidScanTag, true); } catch (e) { try { showQuickToast('خطأ: ' + (e && e.message || e)); } catch (_) {} }
 }
-function onRfidScanTag(epc) { if (rfidScanFound[epc]) { rfidScanFound[epc]++; return; } rfidScanFound[epc] = 1; const c = document.getElementById('rfidScanCount'); if (c) c.textContent = Object.keys(rfidScanFound).length; try { if (navigator.vibrate) navigator.vibrate(20); } catch (e) {} }
+function onRfidScanTag(epc, rssi) {
+  const isNew = !rfidScanFound[epc];
+  rfidScanFound[epc] = (rfidScanFound[epc] || 0) + 1;
+  if (typeof rssi === 'number' && (rfidScanRssi[epc] == null || rssi > rfidScanRssi[epc])) rfidScanRssi[epc] = rssi;
+  const c = document.getElementById('rfidScanCount'); if (c) c.textContent = Object.keys(rfidScanFound).length;
+  if (isNew) { try { if (navigator.vibrate) navigator.vibrate(20); } catch (e) {} updateScanProgress(); }
+  if (!rfidScanLiveTimer) rfidScanLiveTimer = setTimeout(function () { rfidScanLiveTimer = null; renderScanLive(); }, 350);
+}
+function updateScanProgress() {
+  const p = document.getElementById('rfidScanProg'); if (!p) return;
+  if (rfidScanMode === 'item' && rfidScanItem) {
+    const linked = Object.keys(rfidScanTagsMap).filter(function (e) { return rfidScanTagsMap[e] && String(rfidScanTagsMap[e].itemId) === String(rfidScanItem.id); });
+    const got = linked.filter(function (e) { return rfidScanFound[e]; }).length;
+    p.textContent = 'تم العثور: ' + got + ' / ' + linked.length + ' وسم';
+  } else {
+    const fi = {}; Object.keys(rfidScanFound).forEach(function (e) { const t = rfidScanTagsMap[e]; if (t && t.itemId != null) fi[t.itemId] = 1; });
+    p.textContent = 'تم العثور: ' + Object.keys(fi).length + ' / ' + rfidScanExpectedItems + ' صنف';
+  }
+}
+function renderScanLive() {
+  const el = document.getElementById('rfidScanLive'); if (!el) return;
+  const byItem = {};
+  Object.keys(rfidScanFound).forEach(function (epc) {
+    const t = rfidScanTagsMap[epc]; const id = (t && t.itemId != null) ? ('i' + t.itemId) : ('u' + epc);
+    const name = (t && t.name) || (latestItems['i' + (t && t.itemId)] && latestItems['i' + t.itemId].name) || 'وسم غير مربوط';
+    const r = rfidScanRssi[epc]; const o = byItem[id] = byItem[id] || { name: name, best: null, tags: 0 };
+    o.tags++; if (r != null && (o.best == null || r > o.best)) o.best = r;
+  });
+  const ids = Object.keys(byItem); if (!ids.length) { el.innerHTML = ''; return; }
+  el.innerHTML = ids.map(function (id) {
+    const o = byItem[id]; const col = o.best == null ? '#9CA3AF' : rssiColorScan(o.best); const dbm = o.best == null ? '' : (Math.round(o.best / 10) + ' dBm');
+    return '<div class="searchResultRow"><span style="width:12px;height:12px;border-radius:50%;background:' + col + ';flex-shrink:0;margin-inline-end:8px;"></span><div style="flex:1;min-width:0;"><div class="n">' + escapeHtml(o.name) + '</div><div class="p">' + o.tags + ' وسم' + (dbm ? ' · ' + dbm : '') + '</div></div></div>';
+  }).join('');
+}
 async function finishRfidScan() {
   rfidActiveStart = null; // شاشة التقرير — لا تبدأ القراءة بزر الجهاز
+  if (rfidScanLiveTimer) { clearTimeout(rfidScanLiveTimer); rfidScanLiveTimer = null; }
   try { await bleStopReading(); } catch (e) {}
   const el = document.getElementById('rfidScanBody'); el.innerHTML = skeletonHtml();
   liveOnce('data/rfidTags').then(function (s) {
@@ -14006,6 +14178,8 @@ async function finishRfidScan() {
       else { status = 'زائد ' + (f - stock); color = '#D97706'; }
       return { id: id, name: name, stock: stock, found: f, linked: linked, missingTags: missingTags, status: status, color: color, diff: diff };
     }).sort(function (a, b) { return Math.abs(b.diff) - Math.abs(a.diff); });
+    rfidMissingMap = {}; rows.forEach(function (r) { (r.missingTags || []).forEach(function (e) { rfidMissingMap[e] = { id: r.id, name: r.name }; }); });
+    rfidLastReportRows = rows; rfidLastReportMeta = { at: new Date().toISOString(), mode: rfidScanMode, itemName: (rfidScanItem && rfidScanItem.name) || '', totalRead: found.length };
     const okN = rows.filter(function (r) { return r.found === r.stock; }).length;
     const missN = rows.filter(function (r) { return r.found < r.stock; }).length;
     const extraN = rows.filter(function (r) { return r.found > r.stock; }).length;
@@ -14016,6 +14190,8 @@ async function finishRfidScan() {
       '<div style="flex:1;background:#FEF2F2;border-radius:12px;padding:10px;text-align:center;"><div style="font-size:22px;font-weight:800;color:#DC2626;">' + missN + '</div><div style="font-size:10.5px;color:#DC2626;font-weight:700;">ناقص</div></div>' +
       '<div style="flex:1;background:#FFFBEB;border-radius:12px;padding:10px;text-align:center;"><div style="font-size:22px;font-weight:800;color:#D97706;">' + extraN + '</div><div style="font-size:10.5px;color:#D97706;font-weight:700;">زائد</div></div></div>';
     h += '<div style="font-size:11.5px;color:var(--textMuted);margin-bottom:10px;line-height:1.8;">وسوم مقروءة: <b>' + found.length + '</b>' + (rfidScanMode === 'full' ? ' · أصناف مجهّزة: <b>' + rows.length + '</b> · بدون وسوم: <b>' + untagged.length + '</b>' : '') + (unknown.length ? ' · غير معروفة: <b>' + unknown.length + '</b>' : '') + '</div>';
+    const missTagN = rows.reduce(function (a, r) { return a + r.missingTags.length; }, 0);
+    if (missTagN) h += '<button onclick="openRfidReview()" style="width:100%;margin-bottom:12px;background:#DC2626;color:#fff;border:none;border-radius:12px;padding:13px;font-weight:800;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;">' + rfIco('radar', 18) + 'مراجعة النواقص (مسح سريع) · ' + missTagN + '</button>';
     if (!rows.length) h += '<div class="emptyMsg">لا يوجد أصناف مربوطة بوسوم</div>';
     h += rows.map(function (r) {
       const rid = 'rr_' + r.id;
@@ -14040,10 +14216,71 @@ async function finishRfidScan() {
         '<div id="rfidUntaggedList" style="display:none;margin-top:8px;"><div style="font-size:11px;color:var(--textMuted);margin:0 0 6px;line-height:1.7;">هذه الأصناف ليست عليها وسوم، فلم تدخل الجرد. جهّزها من «ربط الوسوم».</div>' + untagged.slice(0, 50).map(function (it) { return '<div class="searchResultRow"><div class="n">' + escapeHtml(it.name || '') + '</div><span style="color:var(--textMuted);font-size:11px;white-space:nowrap;">مخزون ' + Number(it.stock || 0) + '</span></div>'; }).join('') + (untagged.length > 50 ? '<div style="font-size:11px;color:var(--textMuted);padding:4px;">… و' + (untagged.length - 50) + ' غيرها</div>' : '') + '</div></div>';
     }
     if (unknown.length) { h += '<div style="margin-top:16px;font-size:12.5px;font-weight:800;color:#7C3AED;">وسوم غير مربوطة (' + unknown.length + ')</div><div style="font-size:11px;color:var(--textMuted);margin:4px 0 6px;">قُرئت وسوم غير مربوطة بأي صنف — اربطها من «ربط الوسوم».</div>' + unknown.slice(0, 20).map(function (e) { return '<div style="font-family:monospace;font-size:11px;direction:ltr;text-align:left;color:var(--textMuted);padding:2px 0;word-break:break-all;">' + escapeHtml(e) + '</div>'; }).join(''); }
-    h += '<button onclick="renderRfidScanSetup()" style="width:100%;margin-top:16px;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:12px;padding:13px;font-weight:800;font-size:14px;cursor:pointer;">جرد جديد</button>';
+    h += '<div style="display:flex;gap:8px;margin-top:16px;">' +
+        '<button onclick="rfidSaveScan(this)" style="flex:1;background:#16A34A;color:#fff;border:none;border-radius:12px;padding:13px;font-weight:800;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;">' + rfIco('save', 16) + 'حفظ الجرد</button>' +
+        '<button onclick="rfidCancelScan()" style="flex:1;background:#FEE2E2;color:#DC2626;border:none;border-radius:12px;padding:13px;font-weight:800;font-size:14px;cursor:pointer;">إلغاء</button>' +
+      '</div>';
+    h += '<div style="display:flex;gap:8px;margin-top:8px;">' +
+        '<button onclick="rfidExportScan()" style="flex:1;background:#0369A1;color:#fff;border:none;border-radius:12px;padding:12px;font-weight:800;font-size:13px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;">' + rfIco('save', 15) + 'تصدير CSV</button>' +
+        '<button onclick="openRfidHistory()" style="flex:1;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:12px;padding:12px;font-weight:800;font-size:13px;cursor:pointer;">سجل الجرود</button>' +
+      '</div>';
+    h += '<button onclick="rfidNewScan()" style="width:100%;margin-top:8px;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:12px;padding:13px;font-weight:800;font-size:14px;cursor:pointer;">جرد جديد</button>';
+    h += '<div style="font-size:11px;color:var(--textMuted);margin-top:8px;text-align:center;line-height:1.7;">نتائج الجرد تبقى محفوظة مؤقتًا حتى لو رجعت — «حفظ» يخزّنها، و«إلغاء» يتجاهلها.</div>';
     el.innerHTML = h;
   });
 }
+/* ---------- مراجعة النواقص: مسح سريع مركّز على الوسوم المفقودة ---------- */
+let rfidMissingMap = {}, rfidReviewGot = {};
+function rfidReviewByItem() {
+  const byItem = {};
+  Object.keys(rfidMissingMap).forEach(function (e) { const m = rfidMissingMap[e]; const o = byItem[m.id] = byItem[m.id] || { name: m.name, total: 0, got: 0 }; o.total++; if (rfidReviewGot[e]) o.got++; });
+  return byItem;
+}
+function rfidReviewListHtml() {
+  const byItem = rfidReviewByItem();
+  return Object.keys(byItem).map(function (id) {
+    const o = byItem[id]; const done = o.got >= o.total;
+    return '<div class="searchResultRow"><div style="flex:1;min-width:0;"><div class="n">' + escapeHtml(o.name) + '</div><div class="p">' + o.got + ' / ' + o.total + ' مُسترجع</div></div>' +
+      '<span style="font-weight:800;font-size:12.5px;color:' + (done ? '#16A34A' : '#DC2626') + ';white-space:nowrap;">' + (done ? '\u2713 مكتمل' : 'ناقص ' + (o.total - o.got)) + '</span></div>';
+  }).join('');
+}
+function openRfidReview() {
+  if (!bleState.connected) { rfidNeedConn(); return; }
+  if (!Object.keys(rfidMissingMap).length) { try { showQuickToast('لا توجد نواقص للمراجعة'); } catch (e) {} return; }
+  rfidReviewGot = {};
+  rfidActiveStart = function () { if (!bleState.reading) rfidReviewStart(); };
+  renderRfidReview();
+}
+function renderRfidReview() {
+  const el = document.getElementById('rfidScanBody'); if (!el) return;
+  const miss = Object.keys(rfidMissingMap); const got = miss.filter(function (e) { return rfidReviewGot[e]; }).length;
+  let h = '<div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:14px;padding:16px;text-align:center;margin-bottom:12px;">' +
+      '<div style="font-weight:800;color:#991B1B;font-size:15px;display:flex;align-items:center;justify-content:center;gap:6px;">' + rfIco('radar', 18, '#991B1B') + 'مراجعة النواقص</div>' +
+      '<div style="font-size:12px;color:#991B1B;margin-top:4px;line-height:1.7;">مرّ بالقارئ قرب الأصناف الناقصة — كل وسم يُلتقط يُحتسب فورًا بصوت</div>' +
+      '<div style="font-size:40px;font-weight:800;color:#DC2626;margin-top:8px;"><span id="rvGot">' + got + '</span> / ' + miss.length + '</div>' +
+      '<div style="font-size:11px;color:#991B1B;">تم استرجاعه</div></div>';
+  h += bleState.reading
+    ? '<button onclick="rfidReviewStop()" style="width:100%;background:#DC2626;color:#fff;border:none;border-radius:12px;padding:14px;font-weight:800;font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;">' + rfIco('stop', 18) + 'إيقاف المسح</button>'
+    : '<button onclick="rfidReviewStart()" style="width:100%;background:#16A34A;color:#fff;border:none;border-radius:12px;padding:14px;font-weight:800;font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;">' + rfIco('play', 18) + 'ابدأ المسح السريع</button>';
+  h += '<div id="rvList" style="margin-top:12px;">' + rfidReviewListHtml() + '</div>';
+  h += '<button onclick="rfidReviewFinish()" style="width:100%;margin-top:14px;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:12px;padding:13px;font-weight:800;font-size:14px;cursor:pointer;">إنهاء المراجعة وتحديث التقرير</button>';
+  el.innerHTML = h;
+}
+function onRfidReviewTag(epc) {
+  if (!rfidMissingMap[epc] || rfidReviewGot[epc]) return;
+  rfidReviewGot[epc] = 1;
+  rfidScanFound[epc] = (rfidScanFound[epc] || 0) + 1;  // يدخل في حساب التقرير
+  try { finderBeep(1650); } catch (e) {}
+  try { if (navigator.vibrate) navigator.vibrate(60); } catch (e) {}
+  const miss = Object.keys(rfidMissingMap); const got = miss.filter(function (e) { return rfidReviewGot[e]; }).length;
+  const g = document.getElementById('rvGot'); if (g) g.textContent = got;
+  const lst = document.getElementById('rvList'); if (lst) lst.innerHTML = rfidReviewListHtml();
+  if (got === miss.length) { try { finderBeep(2100); } catch (e) {} try { showQuickToast('تم استرجاع كل النواقص ✓', true); } catch (e) {} rfidReviewStop(); }
+}
+async function rfidReviewStart() { try { await rfidApplyProfileSilent(); await bleStartReading(onRfidReviewTag, true); renderRfidReview(); } catch (e) { try { showQuickToast('خطأ: ' + (e && e.message || e)); } catch (_) {} } }
+async function rfidReviewStop() { try { await bleStopReading(); } catch (e) {} renderRfidReview(); }
+async function rfidReviewFinish() { rfidActiveStart = null; try { await bleStopReading(); } catch (e) {} finishRfidScan(); }
+
 // تسوية مخزون صنف حسب نتيجة الجرد (اختياري) — عبر نفس آلية تعديل المخزون الآمنة (commands/editItem)
 async function rfidReconcileStock(id, found, stock, btn) {
   const it = latestItems['i' + id] || {}; const name = it.name || 'صنف';
