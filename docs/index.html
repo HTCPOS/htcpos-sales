@@ -7487,9 +7487,14 @@ function gsSearchCashierInvoice(digits) {
 
 /* ================= حول التطبيق ================= */
 // ⚠️ مع كل تحديث للتطبيق: ارفع APP_VERSION وAPP_BUILD_DATE وأضف إصدارًا جديدًا في أول APP_RELEASES
-const APP_VERSION = '4.27.58';
+const APP_VERSION = '4.27.59';
 const APP_BUILD_DATE = '2026-12-24';
 const APP_RELEASES = [
+  { v: '4.27.59', date: '2026-12-24', items: [
+    'إصلاح جذري لضعف الجرد: كان بدء الجرد يفرض (قوة ٢٦ · Q4) في كل مرة ويمسح أي إعداد تختاره — لهذا لم يكن لـ Q0 أي أثر. الآن الجرد يحترم «وضع الجرد» الذي تختاره من تقرير الحالة ويُطبّقه تلقائيًا',
+    'أوضاع جرد جديدة (تتحكم بالقوة و Q معًا، مع EPC و S0): «دقة قصوى + مدى (٢٦·Q0)» الافتراضي، و«لصق قريب — نفس إعداد الربط الناجح (٥·Q0)» وهو الأضمن للأصناف الصعبة القريبة، و«رفّ كامل (٢٦·Q2)». الاختيار يُحفظ ويُطبّق على كل جرد',
+    'تقرير الحالة صار يقيس المطابقة للوضع المختار (قوة/Q/المنطقة/الجلسة) بدل افتراض ٢٦ دائمًا'
+  ] },
   { v: '4.27.58', date: '2026-12-24', items: [
     'في «تقرير حالة الجهاز»: أوضاع قراءة احترافية بضغطة واحدة — «صنف واحد (Q0 الأدق)» / «عدة أصناف (Q2)» / «رفّ كامل (Q4)». كل وضع يضبط القوة ٢٦ + منطقة EPC + الجلسة S0 + قيمة Q المناسبة دفعة واحدة، ويُبرز الوضع المفعّل، مع نسخة احتياطية تلقائية. تقليل Q يجعل القارئ يركّز ويلتقط الأصناف الصعبة أسرع وأدق عند قراءة عدد قليل'
   ] },
@@ -13970,7 +13975,7 @@ async function beginRfidScan() {
   rfidScanFound = {}; const el = document.getElementById('rfidScanBody');
   el.innerHTML = '<div style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:14px;padding:18px;text-align:center;margin-bottom:12px;"><div style="font-weight:800;color:#15803D;font-size:15px;display:flex;align-items:center;justify-content:center;gap:6px;">' + rfIco('radar', 18, '#15803D') + 'جاري الجرد' + (rfidScanMode === 'item' && rfidScanItem ? ' — ' + escapeHtml(rfidScanItem.name) : ' (كامل المحل)') + '</div><div style="font-size:12px;color:#166534;margin-top:4px;">تجوّل في المتجر ودَع القارئ يلتقط الوسوم</div><div style="font-size:40px;font-weight:800;color:#16A34A;margin-top:10px;" id="rfidScanCount">0</div><div style="font-size:11px;color:#166534;">وسم مقروء</div></div>' +
     '<button onclick="finishRfidScan()" style="width:100%;background:#DC2626;color:#fff;border:none;border-radius:14px;padding:16px;font-weight:800;font-size:15px;cursor:pointer;">إنهاء الجرد وعرض التقرير</button>';
-  try { await rfidApplyModeSilent('scan'); await bleStartReading(onRfidScanTag, true); } catch (e) { try { showQuickToast('خطأ: ' + (e && e.message || e)); } catch (_) {} }
+  try { await rfidApplyProfileSilent(); await bleStartReading(onRfidScanTag, true); } catch (e) { try { showQuickToast('خطأ: ' + (e && e.message || e)); } catch (_) {} }
 }
 function onRfidScanTag(epc) { if (rfidScanFound[epc]) { rfidScanFound[epc]++; return; } rfidScanFound[epc] = 1; const c = document.getElementById('rfidScanCount'); if (c) c.textContent = Object.keys(rfidScanFound).length; try { if (navigator.vibrate) navigator.vibrate(20); } catch (e) {} }
 async function finishRfidScan() {
@@ -14359,6 +14364,25 @@ const RFID_MODES = {
   link: { p: 5, q: 0, s: 0, name: 'ربط وسم لصنف' },
   find: { p: 20, q: 2, s: 0, name: 'وضع البحث' }
 };
+// ملفات أوضاع الجرد — يختارها المستخدم من «تقرير حالة الجهاز» وتُطبَّق تلقائيًا عند بدء كل جرد (مع EPC + S0)
+const RFID_READ_PROFILES = {
+  precise: { p: 26, q: 0, name: 'دقة قصوى + مدى (قوة ٢٦ · Q0)' },
+  stick:   { p: 5,  q: 0, name: 'لصق قريب — مثل الربط (قوة ٥ · Q0)' },
+  shelf:   { p: 26, q: 2, name: 'رفّ كامل بالوسوم (قوة ٢٦ · Q2)' }
+};
+function rfidGetProfile() { try { return localStorage.getItem('rfidReadProfile') || 'precise'; } catch (e) { return 'precise'; } }
+function rfidSetProfileKey(k) { try { localStorage.setItem('rfidReadProfile', k); } catch (e) {} }
+async function rfidApplyProfileSilent() {
+  const m = RFID_READ_PROFILES[rfidGetProfile()] || RFID_READ_PROFILES.precise;
+  if (!bleState.connected) return;
+  try {
+    if (!rfidParamBlock) { const f = await bleCommand(bleFrame([0xCF, 0xFF, 0x00, 0x72, 0x00]), 0x0072); rfidParamBlock = f.slice(6, f.length - 2); }
+    const o = rfOff('pwr');
+    if (rfidParamBlock[o] === m.p && rfidParamBlock[o + 1] === 1 && rfidParamBlock[rfOff('q')] === m.q && rfidParamBlock[rfOff('session')] === 0) return;
+    rfidParamBlock[o] = m.p; rfidParamBlock[o + 1] = 0x01; rfidParamBlock[rfOff('q')] = m.q; rfidParamBlock[rfOff('session')] = 0;
+    await rfidWriteParams();
+  } catch (e) {}
+}
 function rfidModeMsg(t, mode) { const el = document.getElementById('rfidModeMsg'); if (el) { el.textContent = t; el.style.color = (mode == null) ? 'var(--textMuted)' : (mode ? '#16A34A' : '#DC2626'); } }
 // تطبيق إعدادات وضع بصمت (قوة/Q/الجلسة) قبل بدء القراءة — لضمان المدى الصحيح لكل شاشة
 async function rfidApplyModeSilent(key) {
@@ -14490,8 +14514,9 @@ async function renderRfidReport() {
     let batt = null; try { const bf = await bleCommand(bleFrame([0xCF, 0xFF, 0x00, 0x83, 0x00]), 0x0083); batt = bf[6]; } catch (e) {}
     const b = rfidParamBlock, o = rfOff('pwr');
     const pwr = b[o], inq = b[o + 1], q = b[rfOff('q')], sess = b[rfOff('session')], buz = (b[rfOff('buzzer')] || 0) > 0;
-    const okPwr = pwr >= 26, okInq = inq === 1, okBatt = (batt == null) || batt >= 20;
-    const allOk = okPwr && okInq;
+    const profKey = rfidGetProfile(); const prof = RFID_READ_PROFILES[profKey] || RFID_READ_PROFILES.precise;
+    const okPwr = pwr === prof.p, okQ = q === prof.q, okInq = inq === 1, okSess = sess === 0, okBatt = (batt == null) || batt >= 20;
+    const allOk = okPwr && okQ && okInq && okSess;
     const ic = function (ok) { return ok ? rfIco('check', 17, '#15803D') : rfIco('alert', 17, '#B45309'); };
     const row = function (ok, lab, val, note) {
       return '<div style="display:flex;align-items:flex-start;gap:9px;padding:11px 0;border-bottom:1px solid var(--border);">' +
@@ -14503,25 +14528,26 @@ async function renderRfidReport() {
         '<div style="font-weight:800;font-size:15px;color:' + (allOk ? '#15803D' : '#92400E') + ';display:flex;align-items:center;justify-content:center;gap:7px;">' + (allOk ? rfIco('check', 18, '#15803D') + 'الجهاز مضبوط للقراءة المثلى' : rfIco('alert', 18, '#92400E') + 'الجهاز يحتاج ضبطًا') + '</div>' +
       '</div>';
     h += '<div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:4px 14px 10px;margin-bottom:12px;">';
-    h += row(okPwr, 'قوة الإرسال', pwr + ' dBm', okPwr ? 'الأقصى — أفضل مدى' : 'أقل من الأقصى (٢٦). اضغط «اضبط الإعداد الأمثل» لأطول مدى.');
-    h += row(okInq, 'منطقة الاستعلام', okInq ? 'EPC ✓' : ('رمز ' + inq), okInq ? 'الصحيح للجرد العادي' : 'يجب أن تكون EPC — سيصلحها زر الضبط الأمثل.');
-    h += row(null, 'Q (عدد الوسوم)', String(q), 'مناسب لعدد الوسوم في المجال (٤ افتراضي).');
-    h += row(null, 'الجلسة', 'S' + sess, 'S0 مناسب للقراءة المتكررة القريبة.');
+    h += row(okPwr, 'قوة الإرسال', pwr + ' dBm', okPwr ? 'مطابقة للوضع المختار' : 'لا تطابق الوضع — اضغط زر الوضع بالأسفل لتثبيتها');
+    h += row(okInq, 'منطقة الاستعلام', okInq ? 'EPC ✓' : ('رمز ' + inq), okInq ? 'الصحيح للجرد العادي' : 'يجب أن تكون EPC — سيصلحها زر الوضع.');
+    h += row(okQ, 'Q (عدد الوسوم)', String(q), okQ ? 'مطابق للوضع المختار' : 'لا يطابق الوضع — اضغط زر الوضع بالأسفل');
+    h += row(okSess, 'الجلسة', 'S' + sess, okSess ? 'S0 — الأنسب للقراءة القريبة المتكررة' : 'يُفضّل S0');
     h += row(null, 'صوت القارئ', buz ? 'يعمل' : 'صامت', '');
     h += row(okBatt, 'البطارية', (batt == null ? '—' : batt + '%'), okBatt ? '' : 'منخفضة — اشحن القارئ، البطارية الضعيفة تقلّل المدى.');
     h += '</div>';
-    const modeBtn = function (qv, lab, sub) {
-      const active = (q === qv);
-      return '<button onclick="rfidApplyReadMode(' + qv + ',\'' + lab.replace(/'/g, '') + '\')" style="width:100%;text-align:right;background:' + (active ? '#0F766E' : 'var(--surface)') + ';color:' + (active ? '#fff' : 'var(--text)') + ';border:1px solid ' + (active ? '#0F766E' : 'var(--border)') + ';border-radius:12px;padding:13px 14px;font-weight:800;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
-        '<span>' + lab + '</span><span style="font-size:11px;font-weight:700;opacity:.85;">' + sub + (active ? ' · مُفعّل' : '') + '</span></button>';
+    const modeBtn = function (key, sub) {
+      const m = RFID_READ_PROFILES[key]; const active = (profKey === key);
+      return '<button onclick="rfidApplyReadProfile(\'' + key + '\')" style="width:100%;text-align:right;background:' + (active ? '#0F766E' : 'var(--surface)') + ';color:' + (active ? '#fff' : 'var(--text)') + ';border:1px solid ' + (active ? '#0F766E' : 'var(--border)') + ';border-radius:12px;padding:13px 14px;font-weight:800;font-size:13.5px;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
+        '<span>' + m.name + '</span><span style="font-size:11px;font-weight:700;opacity:.85;white-space:nowrap;">' + (sub ? sub + ' · ' : '') + (active ? 'مُفعّل' : 'اختر') + '</span></button>';
     };
-    h += '<div style="font-weight:800;font-size:13px;margin:2px 0 8px;">وضع القراءة — اختر حسب عدد الأصناف بالمرّة:</div>';
+    h += '<div style="font-weight:800;font-size:13px;margin:2px 0 4px;">وضع الجرد — يُطبَّق تلقائيًا عند كل جرد:</div>';
+    h += '<div style="font-size:11px;color:var(--textMuted);margin-bottom:8px;line-height:1.7;">ابدأ بـ«دقة قصوى». لو بقي صنف صعب قريب، جرّب «لصق قريب» (نفس إعداد الربط الناجح).</div>';
     h += '<div style="display:flex;flex-direction:column;gap:8px;">';
-    h += modeBtn(0, 'صنف واحد — دقة قصوى', 'Q0 · الأدق');
-    h += modeBtn(2, 'عدة أصناف قريبة', 'Q2');
-    h += modeBtn(4, 'رفّ كامل بالوسوم', 'Q4');
+    h += modeBtn('precise', '');
+    h += modeBtn('stick', 'الأضمن');
+    h += modeBtn('shelf', '');
     h += '</div>';
-    h += '<div style="font-size:11px;color:var(--textMuted);margin-top:6px;line-height:1.7;">كل وضع يضبط: القوة ٢٦ + منطقة EPC + الجلسة S0 + Q المناسب — دفعة واحدة ومع نسخة احتياطية تلقائية.</div>';
+    h += '<div style="font-size:11px;color:var(--textMuted);margin-top:6px;line-height:1.7;">كل وضع يضبط القوة + منطقة EPC + S0 + Q دفعة واحدة، ومع نسخة احتياطية تلقائية.</div>';
     h += '<div id="rfidReportMsg" style="margin-top:10px;font-size:12.5px;font-weight:700;text-align:center;"></div>';
     h += '<div style="background:var(--surface2);border-radius:12px;padding:12px;margin-top:12px;font-size:11.5px;color:var(--textMuted);line-height:1.8;">' +
         '<b style="color:var(--text);">عن التردد:</b> القارئ يقرأ الوسوم فعلاً، فتردده مضبوط من المصنع لمنطقتك وسليم. ووسم UCODE 9 يعمل على كل النطاقات العالمية. لا يُنصح بتغيير التردد يدويًا (قد يعطّل القارئ). الضبط الأمثل يعدّل القوة والمنطقة فقط — بأمان ومع نسخة احتياطية.' +
@@ -14554,23 +14580,25 @@ async function rfidApplyOptimal() {
     if (!okNow) setMsg('طُبّق جزئيًا — راجع التقرير', '#B45309');
   } catch (e) { setMsg('فشل الضبط: ' + ((e && e.message) || e), '#DC2626'); }
 }
-async function rfidApplyReadMode(q, label) {
+async function rfidApplyReadProfile(key) {
   if (!bleState.connected) { rfidNeedConn(); return; }
-  const setM = function (t, c) { const m = document.getElementById('rfidReportMsg'); if (m) { m.style.color = c || 'var(--textMuted)'; m.textContent = t; } };
-  setM('جارٍ ضبط وضع «' + label + '»… لا تغلق', 'var(--textMuted)');
+  const m = RFID_READ_PROFILES[key] || RFID_READ_PROFILES.precise;
+  const setM = function (t, c) { const el = document.getElementById('rfidReportMsg'); if (el) { el.style.color = c || 'var(--textMuted)'; el.textContent = t; } };
+  setM('جارٍ ضبط وضع «' + m.name + '»… لا تغلق', 'var(--textMuted)');
   try {
     if (!rfidParamBlock) { const f = await bleCommand(bleFrame([0xCF, 0xFF, 0x00, 0x72, 0x00]), 0x0072); rfidParamBlock = f.slice(6, f.length - 2); }
     try { await rfidBackup(); } catch (e) {}   // نسخة احتياطية تلقائية قبل التغيير (أمان)
+    rfidSetProfileKey(key);
     const o = rfOff('pwr');
-    rfidParamBlock[o] = 26;              // القوة القصوى
+    rfidParamBlock[o] = m.p;
     rfidParamBlock[o + 1] = 0x01;        // منطقة الاستعلام = EPC
-    rfidParamBlock[rfOff('q')] = q & 0xFF;
+    rfidParamBlock[rfOff('q')] = m.q & 0xFF;
     rfidParamBlock[rfOff('session')] = 0; // S0
     await rfidWriteParams();
     await renderRfidReport();            // يعيد القراءة والعرض ويبرز الوضع المفعّل
-    const ok = rfidParamBlock[rfOff('pwr')] === 26 && rfidParamBlock[rfOff('pwr') + 1] === 1 && rfidParamBlock[rfOff('q')] === (q & 0xFF);
+    const ok = rfidParamBlock[o] === m.p && rfidParamBlock[o + 1] === 1 && rfidParamBlock[rfOff('q')] === (m.q & 0xFF);
     try { if (navigator.vibrate) navigator.vibrate(40); } catch (e) {}
-    setM(ok ? ('تم تفعيل وضع «' + label + '» ✓ — قوة ٢٦ · Q' + q + ' · S0') : 'طُبّق جزئيًا — راجع التقرير', ok ? '#16A34A' : '#B45309');
+    setM(ok ? ('تم تفعيل «' + m.name + '» ✓ — قوة ' + m.p + ' · Q' + m.q + ' · S0') : 'طُبّق جزئيًا — راجع التقرير', ok ? '#16A34A' : '#B45309');
   } catch (e) { setM('فشل الضبط: ' + ((e && e.message) || e), '#DC2626'); }
 }
 
