@@ -7487,9 +7487,12 @@ function gsSearchCashierInvoice(digits) {
 
 /* ================= حول التطبيق ================= */
 // ⚠️ مع كل تحديث للتطبيق: ارفع APP_VERSION وAPP_BUILD_DATE وأضف إصدارًا جديدًا في أول APP_RELEASES
-const APP_VERSION = '4.27.63';
+const APP_VERSION = '4.27.64';
 const APP_BUILD_DATE = '2026-12-25';
 const APP_RELEASES = [
+  { v: '4.27.64', date: '2026-12-25', items: [
+    'تدفّق ربط بالجملة أسرع: بمجرد الضغط على «إيقاف القراءة» في شاشة الربط، يرجّعك التطبيق تلقائيًا لماسح الباركود ويفتح الكاميرا فورًا — تمسح باركود الصنف التالي وتربط وسمه بسلاسة بدون خطوات يدوية'
+  ] },
   { v: '4.27.63', date: '2026-12-25', items: [
     'ربط الوسوم صار أسرع: زر «مسح باركود المنتج» بالكاميرا داخل شاشة الربط — امسح باركود الصنف فيُفتح الصنف تلقائيًا لربط وسمه ويظهر زر «اقرأ الوسم» فورًا. كاميرا مستقلة تمامًا لا تؤثر على كاميرا البيع أو الجرد، مع منع تكرار المسح'
   ] },
@@ -14001,7 +14004,12 @@ function renderRfidLinkCtl() {
     : '<button onclick="rfidLinkStart()" style="width:100%;background:#16A34A;color:#fff;border:none;border-radius:12px;padding:14px;font-weight:800;font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;">' + rfIco('play', 18) + 'ابدأ قراءة الوسوم</button>';
 }
 async function rfidLinkStart() { try { await rfidApplyModeSilent('link'); await bleStartReading(onRfidLinkTag); renderRfidLinkCtl(); } catch (e) { try { showQuickToast('خطأ: ' + (e && e.message || e)); } catch (_) {} } }
-async function rfidLinkStop() { try { await bleStopReading(); } catch (e) {} renderRfidLinkCtl(); }
+async function rfidLinkStop() {
+  try { await bleStopReading(); } catch (e) {}
+  // رجوع تلقائي لماسح الباركود لإدراج الصنف التالي بسرعة (تدفّق ربط بالجملة)
+  renderRfidLinkPick();
+  setTimeout(function () { try { startRfidLinkCameraScan(); } catch (e) {} }, 150);
+}
 function onRfidLinkTag(epc) {
   if (!rfidLinkItem || rfidLinkSession[epc]) return;
   const other = rfidLinkAllTags[epc];
